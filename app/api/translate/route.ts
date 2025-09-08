@@ -27,7 +27,7 @@ Rules:
 Target language: ${targetLanguage}`;
 
     const result = await generateText({
-      model: openai("gpt-4o"),
+      model: openai("gpt-5-mini"),
       system: systemMessage,
       prompt: `Translate this PGN commentary to ${targetLanguage}:\n\n${pgn}`,
     });
