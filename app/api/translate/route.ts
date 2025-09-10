@@ -2,6 +2,48 @@ import { NextRequest, NextResponse } from "next/server";
 import { openai } from "@ai-sdk/openai";
 import { generateText } from "ai";
 
+function sanitizePGNResponse(response: string): string {
+  // Remove markdown code blocks
+  let sanitized = response.replace(/```(?:pgn|chess|txt)?\n?/gi, "");
+
+  // Remove any leading/trailing backticks
+  sanitized = sanitized.replace(/^`+|`+$/g, "");
+
+  // Split by lines and filter out non-PGN content
+  const lines = sanitized.split("\n");
+  const pgnLines = lines.filter((line) => {
+    const trimmed = line.trim();
+
+    // Skip empty lines
+    if (!trimmed) return false;
+
+    // Skip lines that look like explanations or comments (not PGN comments in {})
+    if (
+      trimmed.toLowerCase().includes("here is") ||
+      trimmed.toLowerCase().includes("translation:") ||
+      trimmed.toLowerCase().includes("translated pgn:") ||
+      trimmed.toLowerCase().includes("here's the") ||
+      trimmed.match(/^(the|this|here|note|explanation)/i)
+    ) {
+      return false;
+    }
+
+    // Keep lines that look like PGN (contain move numbers, moves, or comments in {})
+    if (
+      trimmed.match(
+        /^\d+\.|{.*}|[a-h][1-8]|[KQRBN][a-h]?[1-8]?[x]?[a-h][1-8]|O-O/,
+      )
+    ) {
+      return true;
+    }
+
+    // Skip other lines that don't look like PGN
+    return false;
+  });
+
+  return pgnLines.join(" ").trim();
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { pgn, targetLanguage } = await request.json();
@@ -27,12 +69,13 @@ Rules:
 Target language: ${targetLanguage}`;
 
     const result = await generateText({
-      model: openai("gpt-5-mini"),
+      model: openai("gpt-4o"),
       system: systemMessage,
       prompt: `Translate this PGN commentary to ${targetLanguage}:\n\n${pgn}`,
     });
 
-    return NextResponse.json({ translatedPgn: result.text });
+    const sanitizedPgn = sanitizePGNResponse(result.text);
+    return NextResponse.json({ translatedPgn: sanitizedPgn });
   } catch (error) {
     console.error("Translation error:", error);
     return NextResponse.json({ error: "Translation failed" }, { status: 500 });
